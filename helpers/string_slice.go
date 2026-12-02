@@ -43,7 +43,11 @@ func StringSliceDiff(slice1, slice2 []string) []string {
 	return onlyInSlice1
 }
 
-// RemoveFromStringSlice removes the given values from the slice.
+// RemoveFromStringSlice returns a copy of slice without the given values.
+//
+// The input slice is left untouched: callers commonly pass a slice they do not own,
+// such as a memoized result shared between goroutines, which filtering in place
+// would corrupt.
 func RemoveFromStringSlice(slice []string, values ...string) []string {
 	// Convert values to a set for O(1) lookups
 	removeSet := make(map[string]struct{}, len(values))
@@ -51,8 +55,8 @@ func RemoveFromStringSlice(slice []string, values ...string) []string {
 		removeSet[v] = struct{}{}
 	}
 
-	// Use slices.DeleteFunc to filter
-	return slices.DeleteFunc(slice, func(item string) bool {
+	// Filter a copy with slices.DeleteFunc, which works in place
+	return slices.DeleteFunc(slices.Clone(slice), func(item string) bool {
 		_, found := removeSet[item]
 		return found
 	})

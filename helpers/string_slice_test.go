@@ -1,8 +1,11 @@
 package helpers
 
 import (
-	"github.com/stretchr/testify/assert"
+	"slices"
+	"sync"
 	"testing"
+
+	"github.com/stretchr/testify/assert"
 )
 
 //
@@ -552,4 +555,34 @@ func TestStringSliceHasDuplicates(t *testing.T) {
 			assert.Equalf(t, tt.want, StringSliceHasDuplicates(tt.args.slice), "StringSliceHasDuplicates(%v)", tt.args.slice)
 		})
 	}
+}
+
+func TestRemoveFromStringSliceLeavesInputUntouched(t *testing.T) {
+	slice := []string{"apple", "banana", "cherry", "date"}
+	original := slices.Clone(slice)
+
+	got := RemoveFromStringSlice(slice, "banana", "date")
+
+	assert.Equal(t, []string{"apple", "cherry"}, got)
+	assert.Equal(t, original, slice, "the input slice must not be modified")
+}
+
+// Run with -race: callers share memoized slices between goroutines, and filtering
+// the input in place made concurrent calls race on its backing array.
+func TestRemoveFromStringSliceConcurrentCallsOnSharedSlice(t *testing.T) {
+	shared := []string{"ap-south-1", "ap-south-2", "eu-central-1", "eu-central-2", "eu-west-1", "il-central-1", "us-east-1"}
+	original := slices.Clone(shared)
+
+	var wg sync.WaitGroup
+	for i := 0; i < 8; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			got := RemoveFromStringSlice(shared, "ap-south-2", "eu-central-2", "il-central-1")
+			assert.Equal(t, []string{"ap-south-1", "eu-central-1", "eu-west-1", "us-east-1"}, got)
+		}()
+	}
+	wg.Wait()
+
+	assert.Equal(t, original, shared, "the shared slice must not be modified")
 }
